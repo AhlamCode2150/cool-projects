@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cool-projects</title>
+<style>
+  :root{
+    --bg:#0a0710; --ink:#f3eefc; --dim:#9084ab; --accent:#38e1ff;
+    --card:#14101f; --border:rgba(243,238,252,0.10);
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; min-height:100vh; background:var(--bg); color:var(--ink);
+    font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;
+    display:flex; align-items:center; justify-content:center; padding:40px 20px;
+  }
+  main{ max-width:640px; width:100%; }
+  h1{
+    font-family:"Arial Black","Segoe UI Black","Segoe UI",sans-serif;
+    letter-spacing:0.05em; font-size:clamp(28px,6vw,42px); margin:0 0 8px;
+  }
+  p.lead{ color:var(--dim); margin:0 0 32px; line-height:1.6; }
+  .grid{ display:grid; gap:16px; }
+  a.card{
+    display:block; padding:20px 22px; border-radius:14px;
+    background:var(--card); border:1px solid var(--border);
+    text-decoration:none; color:inherit;
+    transition:transform 0.15s ease, border-color 0.15s ease;
+  }
+  a.card:hover{ transform:translateY(-2px); border-color:var(--accent); }
+  a.card h2{ margin:0 0 6px; font-size:16px; letter-spacing:0.02em; }
+  a.card p{ margin:0; font-size:13px; color:var(--dim); line-height:1.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>cool-projects</h1>
+  <p class="lead">Small, self-contained, high-craft browser projects. Open any file directly — no build step, no dependencies.</p>
+  <div class="grid">
+    <a class="card" href="windward.html">
+      <h2>🌬️ Windward</h2>
+      <p>Generative art — an ink-like flow field that bends around your cursor.</p>
+    </a>
+    <a class="card" href="gravitywells.html">
+      <h2>🪐 Gravity Wells</h2>
+      <p>Arcade defense game — pull incoming debris into orbit before it reaches your core.</p>
+    </a>
+    <a class="card" href="pulse.html">
+      <h2>💠 Pulse</h2>
+      <p>Rhythm tap game — hit each ring on the beat and chase your combo.</p>
+    </a>
+  </div>
+</main>
+</body>
+</html>

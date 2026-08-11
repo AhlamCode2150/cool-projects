@@ -1,0 +1,392 @@
+<style>
+  :root{
+    --bg: #0b1220;
+    --panel: rgba(18,26,43,0.72);
+    --panel-border: rgba(233,237,245,0.10);
+    --ink: #e9edf5;
+    --ink-dim: #a7b0c4;
+    --amber: #f2a65a;
+    --coral: #e8654f;
+    --cyan: #8fd6d0;
+  }
+  *{ box-sizing: border-box; }
+  html, body{ margin:0; padding:0; background: var(--bg); color: var(--ink); }
+  body{
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    position: relative;
+  }
+  canvas{ display:block; width:100%; height:100%; cursor: crosshair; }
+
+  .hud{
+    position: absolute;
+    top: 22px;
+    left: 24px;
+    pointer-events: none;
+    user-select: none;
+  }
+  .hud .mark{
+    display:flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .hud .mark svg{ width: 18px; height: 18px; flex: none; }
+  .hud h1{
+    margin: 0;
+    font-family: "Futura", "Century Gothic", "Segoe UI Semibold", "Segoe UI", sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .hud p{
+    margin: 6px 0 0;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: var(--ink-dim);
+    max-width: 260px;
+    line-height: 1.5;
+  }
+  .readout{
+    position: absolute;
+    top: 24px;
+    right: 26px;
+    text-align: right;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 11px;
+    color: var(--ink-dim);
+    pointer-events: none;
+    user-select: none;
+    line-height: 1.7;
+  }
+  .readout b{ color: var(--cyan); font-weight: 600; letter-spacing: 0.03em; }
+
+  .strip{
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 12px 20px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 999px;
+    backdrop-filter: blur(10px);
+  }
+  .strip button{
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+  .strip button:hover, .strip button:focus-visible{
+    color: var(--ink);
+    background: rgba(233,237,245,0.08);
+    outline: none;
+  }
+  .strip button:focus-visible{ box-shadow: 0 0 0 2px var(--cyan); }
+  .swatch{
+    width: 12px; height: 12px; border-radius: 50%;
+    display: inline-block;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .divider{ width: 1px; height: 20px; background: var(--panel-border); }
+
+  .strip label{
+    display: flex; align-items: center; gap: 8px;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  .strip input[type=range]{
+    width: 90px; accent-color: var(--amber);
+  }
+
+  .credit{
+    position: absolute;
+    bottom: 24px;
+    left: 24px;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 10px;
+    color: var(--ink-dim);
+    opacity: 0.55;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  @media (max-width: 640px){
+    .hud p{ display:none; }
+    .readout{ display:none; }
+    .strip{ gap: 10px; padding: 10px 14px; }
+    .strip label{ display:none; }
+  }
+</style>
+
+<canvas id="field" aria-hidden="true"></canvas>
+
+<div class="hud">
+  <div class="mark">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+      <path d="M2 8h13a3 3 0 1 0-3-3" stroke-linecap="round"/>
+      <path d="M2 13h17a3 3 0 1 1-3 3" stroke-linecap="round"/>
+      <path d="M2 18h10a2.4 2.4 0 1 0-2.4-2.4" stroke-linecap="round"/>
+    </svg>
+    <h1>Windward</h1>
+  </div>
+  <p>A field of moving air, rendered as ink. Move your cursor through the current — it bends around you.</p>
+</div>
+
+<div class="readout" id="readout">
+  seed <b id="seedVal">—</b><br>
+  streams <b id="countVal">—</b><br>
+  palette <b id="paletteVal">—</b>
+</div>
+
+<div class="strip">
+  <button id="paletteBtn" title="Cycle palette">
+    <span class="swatch" id="paletteSwatch"></span> Palette
+  </button>
+  <div class="divider"></div>
+  <label>Density
+    <input id="density" type="range" min="300" max="2600" step="100" value="1200">
+  </label>
+  <div class="divider"></div>
+  <button id="reseedBtn" title="New current">↻ New current</button>
+  <button id="clearBtn" title="Clear canvas">Clear</button>
+  <button id="saveBtn" title="Save as PNG">⬇ Save</button>
+</div>
+
+<div class="credit">click-drag to stir the field</div>
+
+<script>
+(function(){
+  "use strict";
+  const canvas = document.getElementById('field');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const PALETTES = [
+    { name: 'dusk',    bg: [11,18,32],  colors: ['#f2a65a', '#e8654f', '#8fd6d0'] },
+    { name: 'ember',   bg: [16,12,14],  colors: ['#ff8a5c', '#ffd166', '#e8654f'] },
+    { name: 'glacier', bg: [8,16,20],   colors: ['#8fd6d0', '#6fb1ff', '#e9edf5'] },
+    { name: 'orchid',  bg: [16,10,22],  colors: ['#c98fe0', '#f2a65a', '#8fd6d0'] }
+  ];
+  let paletteIndex = 0;
+
+  function mulberry32(a){
+    return function(){
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  let perm = [];
+  function seedNoise(seed){
+    const rand = mulberry32(seed);
+    const p = [];
+    for(let i=0;i<256;i++) p[i]=i;
+    for(let i=255;i>0;i--){
+      const j = Math.floor(rand()*(i+1));
+      const tmp=p[i]; p[i]=p[j]; p[j]=tmp;
+    }
+    perm = p.concat(p);
+  }
+
+  function fade(t){ return t*t*t*(t*(t*6-15)+10); }
+  function lerp(a,b,t){ return a+t*(b-a); }
+  function grad(hash, x, y){
+    const h = hash & 3;
+    const u = h < 2 ? x : y;
+    const v = h < 2 ? y : x;
+    return ((h & 1) ? -u : u) + ((h & 2) ? -2*v : 2*v);
+  }
+  function perlin(x, y){
+    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+    const xf = x - Math.floor(x), yf = y - Math.floor(y);
+    const u = fade(xf), v = fade(yf);
+    const aa = perm[perm[X]+Y], ab = perm[perm[X]+Y+1];
+    const ba = perm[perm[X+1]+Y], bb = perm[perm[X+1]+Y+1];
+    const g1 = grad(aa, xf, yf), g2 = grad(ba, xf-1, yf);
+    const g3 = grad(ab, xf, yf-1), g4 = grad(bb, xf-1, yf-1);
+    const x1 = lerp(g1, g2, u), x2 = lerp(g3, g4, u);
+    return lerp(x1, x2, v);
+  }
+
+  let W, H, DPR;
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio||1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W*DPR; canvas.height = H*DPR;
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    paintBackground(1);
+  }
+  function paintBackground(alpha){
+    const bg = PALETTES[paletteIndex].bg;
+    ctx.fillStyle = `rgba(${bg[0]},${bg[1]},${bg[2]},${alpha})`;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  let seed = (Date.now() % 100000);
+  let particles = [];
+  let count = 1200;
+  const noiseScale = 0.0016;
+  const timeScale = 0.00012;
+
+  function hexToRgb(hex){
+    const n = parseInt(hex.slice(1),16);
+    return [(n>>16)&255, (n>>8)&255, n&255];
+  }
+
+  function makeParticles(n){
+    const arr = [];
+    for(let i=0;i<n;i++){
+      arr.push({
+        x: Math.random()*W, y: Math.random()*H,
+        px: 0, py: 0,
+        life: Math.random()*300,
+        maxLife: 200 + Math.random()*300,
+        colorIdx: i % PALETTES[paletteIndex].colors.length
+      });
+    }
+    return arr;
+  }
+
+  function reseed(newSeed){
+    seed = newSeed !== undefined ? newSeed : Math.floor(Math.random()*100000);
+    seedNoise(seed);
+    document.getElementById('seedVal').textContent = seed;
+  }
+
+  const mouse = { x: -9999, y: -9999, active: false };
+  canvas.addEventListener('pointermove', (e)=>{
+    const r = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.active = true;
+  });
+  canvas.addEventListener('pointerdown', ()=>{ mouse.stir = true; });
+  window.addEventListener('pointerup', ()=>{ mouse.stir = false; });
+  canvas.addEventListener('pointerleave', ()=>{ mouse.active = false; });
+
+  let t = 0;
+  function step(){
+    const bg = PALETTES[paletteIndex].bg;
+    ctx.fillStyle = `rgba(${bg[0]},${bg[1]},${bg[2]},${reducedMotion ? 0.16 : 0.045})`;
+    ctx.fillRect(0,0,W,H);
+
+    const colors = PALETTES[paletteIndex].colors.map(hexToRgb);
+    const speed = reducedMotion ? 0.5 : 1.6;
+
+    for(let i=0;i<particles.length;i++){
+      const p = particles[i];
+      p.px = p.x; p.py = p.y;
+
+      let angle = perlin(p.x*noiseScale, p.y*noiseScale + t*timeScale) * Math.PI * 4;
+
+      if(mouse.active){
+        const dx = p.x - mouse.x, dy = p.y - mouse.y;
+        const d2 = dx*dx + dy*dy;
+        const radius = mouse.stir ? 26000 : 9000;
+        if(d2 < radius){
+          const ang = Math.atan2(dy, dx);
+          const influence = mouse.stir ? 1.1 : 0.45;
+          angle = angle*(1-influence) + (ang + Math.PI/2)*influence;
+        }
+      }
+
+      p.x += Math.cos(angle) * speed;
+      p.y += Math.sin(angle) * speed;
+      p.life++;
+
+      if(p.x < -10 || p.x > W+10 || p.y < -10 || p.y > H+10 || p.life > p.maxLife){
+        p.x = Math.random()*W; p.y = Math.random()*H;
+        p.px = p.x; p.py = p.y;
+        p.life = 0; p.maxLife = 200 + Math.random()*300;
+        continue;
+      }
+
+      const c = colors[p.colorIdx % colors.length];
+      const fadeIn = Math.min(p.life/30, 1);
+      ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${0.5*fadeIn})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.px, p.py);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+
+    t += 16;
+    document.getElementById('countVal').textContent = particles.length;
+    document.getElementById('paletteVal').textContent = PALETTES[paletteIndex].name;
+
+    requestAnimationFrame(step);
+  }
+
+  function applyPaletteUI(){
+    const pal = PALETTES[paletteIndex];
+    document.getElementById('paletteSwatch').style.color = pal.colors[0];
+    document.getElementById('paletteSwatch').style.background = pal.colors[0];
+  }
+
+  document.getElementById('paletteBtn').addEventListener('click', ()=>{
+    paletteIndex = (paletteIndex+1) % PALETTES.length;
+    particles.forEach((p,i)=> p.colorIdx = i % PALETTES[paletteIndex].colors.length);
+    applyPaletteUI();
+    paintBackground(1);
+  });
+
+  document.getElementById('reseedBtn').addEventListener('click', ()=>{
+    reseed();
+    paintBackground(1);
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', ()=>{
+    paintBackground(1);
+  });
+
+  document.getElementById('density').addEventListener('input', (e)=>{
+    count = parseInt(e.target.value,10);
+    const cur = particles.length;
+    if(count > cur){
+      particles = particles.concat(makeParticles(count-cur));
+    } else {
+      particles.length = count;
+    }
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', ()=>{
+    const link = document.createElement('a');
+    link.download = `windward-${seed}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  window.addEventListener('resize', resize);
+
+  resize();
+  reseed();
+  applyPaletteUI();
+  particles = makeParticles(count);
+  document.getElementById('density').value = count;
+  requestAnimationFrame(step);
+})();
+</script>

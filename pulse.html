@@ -1,0 +1,457 @@
+<style>
+  :root{
+    --bg: #0a0710;
+    --bg2: #120c1e;
+    --ink: #f3eefc;
+    --ink-dim: #9084ab;
+    --magenta: #ff3d9a;
+    --cyan: #38e1ff;
+    --yellow: #ffd23d;
+    --violet: #7c4dff;
+    --panel: rgba(20,14,32,0.78);
+    --panel-border: rgba(243,238,252,0.10);
+  }
+  *{ box-sizing: border-box; }
+  html, body{ margin:0; height:100%; background: var(--bg); }
+  body{
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+    width: 100vw; height: 100vh;
+    position: relative;
+    touch-action: none;
+  }
+  canvas{ display:block; width:100%; height:100%; cursor: pointer; }
+
+  .hud{ position:absolute; inset:0; pointer-events:none; user-select:none; }
+  .top-left{ position:absolute; top:22px; left:24px; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand .dot{ width:9px; height:9px; border-radius:50%; background: var(--magenta); box-shadow: 0 0 10px var(--magenta); }
+  .brand h1{
+    margin:0; font-family: "Arial Black", "Segoe UI Black", "Segoe UI", sans-serif;
+    font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase;
+  }
+  .combo{
+    margin-top: 8px; margin-left: 19px;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 12px; color: var(--ink-dim); font-variant-numeric: tabular-nums;
+  }
+  .combo b{ color: var(--yellow); font-size: 16px; }
+
+  .top-right{
+    position:absolute; top:22px; right:26px; text-align:right;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .top-right .label{ font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-dim); }
+  .top-right .score{ font-size:28px; font-weight:700; color: var(--ink); }
+  .top-right .best{ font-size:11px; color: var(--ink-dim); margin-top:2px; }
+
+  .lives{
+    position:absolute; bottom:26px; left:50%; transform:translateX(-50%);
+    display:flex; gap:10px; padding:10px 18px;
+    background: var(--panel); border:1px solid var(--panel-border); border-radius:999px;
+    backdrop-filter: blur(10px);
+  }
+  .lives i{
+    width:14px; height:14px; border-radius:50%;
+    background: var(--magenta); box-shadow: 0 0 8px var(--magenta);
+    transition: opacity 0.2s, background 0.2s, transform 0.2s;
+  }
+  .lives i.lost{ background: rgba(243,238,252,0.10); box-shadow:none; transform: scale(0.7); }
+
+  .overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background: radial-gradient(ellipse at center, rgba(24,15,38,0.55), rgba(10,7,16,0.94));
+    flex-direction:column; text-align:center; gap:18px; transition: opacity 0.3s ease;
+  }
+  .overlay.hidden{ opacity:0; pointer-events:none; }
+  .overlay h2{
+    margin:0; font-family: "Arial Black", "Segoe UI Black", "Segoe UI", sans-serif;
+    font-size: clamp(30px, 7vw, 56px); letter-spacing: 0.05em;
+    background: linear-gradient(120deg, var(--magenta), var(--cyan));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .overlay p{ margin:0; max-width:420px; font-size:14px; line-height:1.7; color: var(--ink-dim); padding: 0 20px; }
+  .stats{
+    display:flex; gap: 28px;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  .stats div{ text-align:center; }
+  .stats .n{ font-size:22px; color: var(--ink); font-variant-numeric: tabular-nums; display:block; }
+  .stats .l{ font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color: var(--ink-dim); }
+  .overlay button{
+    appearance:none; border:none; cursor:pointer;
+    font-family: "Segoe UI", Arial, sans-serif; font-size:13px; letter-spacing:0.08em; text-transform:uppercase; font-weight:600;
+    color: #0a0710;
+    background: linear-gradient(120deg, var(--cyan), var(--magenta));
+    padding: 13px 30px; border-radius: 999px; pointer-events: all;
+    box-shadow: 0 0 24px rgba(255,61,154,0.35);
+    transition: transform 0.15s ease;
+  }
+  .overlay button:hover{ transform: translateY(-1px) scale(1.02); }
+  .overlay button:focus-visible{ outline: 2px solid var(--cyan); outline-offset: 3px; }
+
+  @media (max-width: 560px){
+    .top-right .score{ font-size:22px; }
+    .stats{ gap:16px; }
+  }
+</style>
+
+<canvas id="game" aria-hidden="true"></canvas>
+
+<div class="hud">
+  <div class="top-left">
+    <div class="brand"><span class="dot"></span><h1>Pulse</h1></div>
+    <div class="combo">combo <b id="combo">0</b></div>
+  </div>
+  <div class="top-right">
+    <div class="label">Score</div>
+    <div class="score" id="score">0</div>
+    <div class="best" id="best">best —</div>
+  </div>
+  <div class="lives" id="lives"></div>
+</div>
+
+<div class="overlay" id="startOverlay">
+  <h2>Pulse</h2>
+  <p>Rings fall in on the beat. Tap each one right as the outer ring closes onto it — early or late costs accuracy, three misses ends the run.</p>
+  <button id="startBtn">Start</button>
+</div>
+
+<div class="overlay hidden" id="endOverlay">
+  <h2>Run Over</h2>
+  <div class="stats">
+    <div><span class="n" id="finalScore">0</span><span class="l">Score</span></div>
+    <div><span class="n" id="finalCombo">0</span><span class="l">Max Combo</span></div>
+    <div><span class="n" id="finalAcc">0%</span><span class="l">Accuracy</span></div>
+  </div>
+  <button id="restartBtn">Try Again</button>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let W, H, DPR;
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio||1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W*DPR; canvas.height = H*DPR;
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize', resize);
+
+  const BPM = 126;
+  const BEAT_MS = 60000/BPM;
+  const APPROACH_MS = BEAT_MS * 2;
+  const HIT_RADIUS = 32;
+  const PERFECT_WINDOW = 90;
+  const GOOD_WINDOW = 170;
+  const MAX_LIVES = 3;
+  const RING_COLORS = ['#ff3d9a', '#38e1ff', '#ffd23d', '#7c4dff'];
+
+  let audioCtx = null;
+  function initAudio(){
+    if(!audioCtx){
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    } else if(audioCtx.state === 'suspended'){
+      audioCtx.resume();
+    }
+  }
+  function playTone(freq, vol, dur, type){
+    if(!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  }
+  const sfx = {
+    beat: () => playTone(700, 0.05, 0.045, 'sine'),
+    perfect: () => playTone(1500, 0.16, 0.09, 'sine'),
+    good: () => playTone(950, 0.13, 0.09, 'sine'),
+    miss: () => playTone(140, 0.16, 0.14, 'sawtooth')
+  };
+
+  let state = 'start';
+  let score, best, combo, maxCombo, lives, targets, particles, floaters;
+  let perfectN, goodN, missN;
+  let startTime, nextBeatTime, nextSpawnBeat, beatIndex;
+  let livesEls = [];
+
+  best = parseInt(localStorage.getItem('pulse_best') || '0', 10);
+  document.getElementById('best').textContent = 'best ' + best;
+
+  function resetGame(){
+    score = 0; combo = 0; maxCombo = 0; lives = MAX_LIVES;
+    perfectN = 0; goodN = 0; missN = 0;
+    targets = []; particles = []; floaters = [];
+    startTime = performance.now();
+    nextBeatTime = startTime;
+    beatIndex = 0;
+    nextSpawnBeat = 2;
+    renderLives();
+    updateHud();
+  }
+
+  function initLives(){
+    const el = document.getElementById('lives');
+    el.innerHTML = '';
+    livesEls = [];
+    for(let i=0;i<MAX_LIVES;i++){
+      const dot = document.createElement('i');
+      el.appendChild(dot);
+      livesEls.push(dot);
+    }
+  }
+  function renderLives(){
+    livesEls.forEach((d,i)=> d.classList.toggle('lost', i >= lives));
+  }
+
+  function updateHud(){
+    document.getElementById('score').textContent = Math.floor(score);
+    document.getElementById('combo').textContent = combo;
+  }
+
+  function spawnIntervalBeats(elapsedMs){
+    if(elapsedMs < 16000) return 2;
+    if(elapsedMs < 34000) return 1.5;
+    if(elapsedMs < 58000) return 1;
+    return 0.75;
+  }
+
+  function randomPosition(){
+    const marginX = 90, marginTop = 110, marginBottom = 130;
+    for(let attempt=0; attempt<12; attempt++){
+      const x = marginX + Math.random()*(W - marginX*2);
+      const y = marginTop + Math.random()*(H - marginTop - marginBottom);
+      let ok = true;
+      for(const tgt of targets){
+        if(Math.hypot(tgt.x-x, tgt.y-y) < 100){ ok = false; break; }
+      }
+      if(ok) return { x, y };
+    }
+    return { x: marginX + Math.random()*(W-marginX*2), y: marginTop + Math.random()*(H-marginTop-marginBottom) };
+  }
+
+  function spawnTarget(now){
+    const pos = randomPosition();
+    targets.push({
+      x: pos.x, y: pos.y,
+      spawnTime: now,
+      idealTime: now + APPROACH_MS,
+      color: RING_COLORS[Math.floor(Math.random()*RING_COLORS.length)],
+      judged: false
+    });
+  }
+
+  function burst(x, y, colorRgb, n){
+    for(let i=0;i<n;i++){
+      const a = Math.random()*Math.PI*2;
+      const sp = 0.8 + Math.random()*2.4;
+      particles.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, life:0, maxLife: 24+Math.random()*20, color: colorRgb, size: 1.6+Math.random()*2 });
+    }
+  }
+
+  function floatText(x, y, text, color){
+    floaters.push({ x, y, text, color, life: 0, maxLife: 46 });
+  }
+
+  function judge(target, now){
+    if(target.judged) return;
+    target.judged = true;
+    const delta = Math.abs(now - target.idealTime);
+    if(delta <= PERFECT_WINDOW){
+      const mult = combo >= 25 ? 3 : combo >= 10 ? 2 : 1;
+      score += 300*mult;
+      combo++; perfectN++;
+      sfx.perfect();
+      burst(target.x, target.y, '56,225,255', 22);
+      floatText(target.x, target.y-40, 'PERFECT', '#38e1ff');
+    } else if(delta <= GOOD_WINDOW){
+      const mult = combo >= 25 ? 3 : combo >= 10 ? 2 : 1;
+      score += 100*mult;
+      combo++; goodN++;
+      sfx.good();
+      burst(target.x, target.y, '255,210,61', 14);
+      floatText(target.x, target.y-40, 'GOOD', '#ffd23d');
+    } else {
+      registerMiss(target);
+      return;
+    }
+    maxCombo = Math.max(maxCombo, combo);
+    updateHud();
+  }
+
+  function registerMiss(target){
+    target.judged = true;
+    combo = 0; missN++;
+    lives--;
+    sfx.miss();
+    burst(target.x, target.y, '255,61,154', 16);
+    floatText(target.x, target.y-40, 'MISS', '#ff3d9a');
+    renderLives();
+    updateHud();
+    if(lives <= 0) endGame();
+  }
+
+  canvas.addEventListener('pointerdown', (e)=>{
+    if(state !== 'playing') return;
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const now = performance.now();
+    let best = null, bestDist = Infinity;
+    for(const t of targets){
+      if(t.judged) continue;
+      const d = Math.hypot(t.x-x, t.y-y);
+      if(d < HIT_RADIUS*1.5 && d < bestDist){ best = t; bestDist = d; }
+    }
+    if(best) judge(best, now);
+  });
+
+  function update(now){
+    const elapsed = now - startTime;
+
+    while(now >= nextBeatTime){
+      sfx.beat();
+      beatIndex++;
+      nextBeatTime += BEAT_MS;
+      if(beatIndex >= nextSpawnBeat){
+        spawnTarget(now);
+        nextSpawnBeat = beatIndex + spawnIntervalBeats(elapsed);
+      }
+    }
+
+    for(let i=targets.length-1;i>=0;i--){
+      const t = targets[i];
+      if(!t.judged && now - t.idealTime > GOOD_WINDOW){
+        registerMiss(t);
+      }
+      if(t.judged && now - t.idealTime > GOOD_WINDOW + 260){
+        targets.splice(i,1);
+      }
+    }
+
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.life++; p.x += p.vx; p.y += p.vy; p.vx*=0.94; p.vy*=0.94;
+      if(p.life > p.maxLife) particles.splice(i,1);
+    }
+    for(let i=floaters.length-1;i>=0;i--){
+      const f = floaters[i];
+      f.life++; f.y -= 0.55;
+      if(f.life > f.maxLife) floaters.splice(i,1);
+    }
+  }
+
+  function drawTarget(t, now){
+    const progress = Math.min(Math.max((now - t.spawnTime) / APPROACH_MS, 0), 1.35);
+    const approachR = HIT_RADIUS + (1-Math.min(progress,1)) * HIT_RADIUS*2.6;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, HIT_RADIUS, 0, Math.PI*2);
+    ctx.fillStyle = t.color + '22';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = t.color + '99';
+    ctx.stroke();
+
+    if(!t.judged){
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, Math.max(approachR, HIT_RADIUS), 0, Math.PI*2);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = t.color;
+      ctx.shadowColor = t.color;
+      ctx.shadowBlur = 14;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function draw(now){
+    ctx.fillStyle = '#0a0710';
+    ctx.fillRect(0,0,W,H);
+
+    const beatPhase = 1 - Math.min((now - (nextBeatTime - BEAT_MS)) / BEAT_MS, 1);
+    if(!reducedMotion){
+      const glowR = Math.min(W,H)*0.45 * (0.94 + beatPhase*0.06);
+      const g = ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,glowR);
+      g.addColorStop(0, 'rgba(124,77,255,0.10)');
+      g.addColorStop(1, 'rgba(124,77,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,W,H);
+    }
+
+    for(const t of targets) drawTarget(t, now);
+
+    for(const p of particles){
+      ctx.globalAlpha = Math.max(0, 1 - p.life/p.maxLife);
+      ctx.fillStyle = `rgb(${p.color})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'center';
+    ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+    for(const f of floaters){
+      ctx.globalAlpha = Math.max(0, 1 - f.life/f.maxLife);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  let raf;
+  function loop(){
+    const now = performance.now();
+    if(state === 'playing'){
+      update(now);
+    }
+    draw(now);
+    raf = requestAnimationFrame(loop);
+  }
+
+  function startGame(){
+    initAudio();
+    resetGame();
+    document.getElementById('startOverlay').classList.add('hidden');
+    document.getElementById('endOverlay').classList.add('hidden');
+    state = 'playing';
+  }
+
+  function endGame(){
+    state = 'gameover';
+    const finalScore = Math.floor(score);
+    const totalJudged = perfectN+goodN+missN;
+    const acc = totalJudged ? Math.round(((perfectN + goodN*0.5) / totalJudged) * 100) : 0;
+    if(finalScore > best){
+      best = finalScore;
+      localStorage.setItem('pulse_best', String(best));
+    }
+    document.getElementById('best').textContent = 'best ' + best;
+    document.getElementById('finalScore').textContent = finalScore;
+    document.getElementById('finalCombo').textContent = maxCombo;
+    document.getElementById('finalAcc').textContent = acc + '%';
+    document.getElementById('endOverlay').classList.remove('hidden');
+  }
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('restartBtn').addEventListener('click', startGame);
+
+  resize();
+  initLives();
+  resetGame();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
